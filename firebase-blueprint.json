@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "WorkspaceMeta": {
+      "title": "Workspace Meta",
+      "description": "Per-user workspace settings and first-run seed status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "seeded": { "type": "boolean", "description": "Whether starter pages were seeded." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "workspaceName": { "type": "string", "description": "Display name of the workspace." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "seeded", "themeMode", "workspaceName", "createdAt", "updatedAt"]
+    },
+    "FolioPage": {
+      "title": "Folio Page",
+      "description": "A document page that can contain nested sub-pages and block content.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "icon": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "coverUri": { "type": "string" },
+        "parentPageId": { "type": "string" },
+        "fontStyle": { "type": "string", "enum": ["SANS", "SERIF", "MONO"] },
+        "fullWidth": { "type": "boolean" },
+        "smallText": { "type": "boolean" },
+        "favorite": { "type": "boolean" },
+        "trashed": { "type": "boolean" },
+        "tags": { "type": "array", "description": "Up to 10 page tag labels." },
+        "snippet": { "type": "string" },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "icon", "coverKey", "parentPageId", "fontStyle", "fullWidth", "smallText", "favorite", "trashed", "tags", "snippet", "position", "createdAt", "updatedAt"]
+    },
+    "PageBlock": {
+      "title": "Page Block",
+      "description": "An ordered content block inside a Folio page.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "blockType": {
+          "type": "string",
+          "enum": ["PARAGRAPH", "HEADING_1", "HEADING_2", "HEADING_3", "TODO", "BULLET", "NUMBERED", "TOGGLE", "QUOTE", "CALLOUT", "CODE", "DIVIDER", "SUBPAGE"]
+        },
+        "content": { "type": "string" },
+        "secondaryContent": { "type": "string" },
+        "checked": { "type": "boolean" },
+        "expanded": { "type": "boolean" },
+        "colorTag": { "type": "string" },
+        "linkedPageId": { "type": "string" },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "pageId", "blockType", "content", "secondaryContent", "checked", "expanded", "colorTag", "linkedPageId", "position", "createdAt", "updatedAt"]
+    },
+    "FolioDatabase": {
+      "title": "Folio Database",
+      "description": "A structured database supporting table, Kanban board, and list views.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "icon": { "type": "string" },
+        "description": { "type": "string" },
+        "defaultView": { "type": "string", "enum": ["TABLE", "BOARD", "LIST"] },
+        "favorite": { "type": "boolean" },
+        "trashed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "icon", "description", "defaultView", "favorite", "trashed", "createdAt", "updatedAt"]
+    },
+    "DatabaseRecord": {
+      "title": "Database Record",
+      "description": "A row/card entry inside a Folio database.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "databaseId": { "type": "string" },
+        "title": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["TO_DO", "IN_PROGRESS", "REVIEW", "DONE"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "dueDate": { "type": "string" },
+        "tags": { "type": "array", "description": "Up to 8 record tag labels." },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "databaseId", "title", "notes", "status", "priority", "dueDate", "tags", "position", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "User workspace preferences and seed tracking document."
+    },
+    "/users/{userId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/FolioPage" },
+      "description": "User's pages and nested sub-pages."
+    },
+    "/users/{userId}/pages/{pageId}/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/PageBlock" },
+      "description": "Ordered blocks belonging to a page."
+    },
+    "/users/{userId}/databases/{dbId}": {
+      "schema": { "$ref": "#/entities/FolioDatabase" },
+      "description": "User's structured databases."
+    },
+    "/users/{userId}/databases/{dbId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/DatabaseRecord" },
+      "description": "Records belonging to a structured database."
+    }
+  }
+}

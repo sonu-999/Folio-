@@ -1,0 +1,268 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // Entity validators
+    function isValidWorkspaceMeta(data, userId) {
+      return data.userId == userId &&
+             data.seeded is bool &&
+             data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             isValidString(data.workspaceName, 1, 60) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFolioPage(data, userId) {
+      return data.userId == userId &&
+             isValidString(data.title, 0, 200) &&
+             isValidString(data.icon, 0, 16) &&
+             isValidString(data.coverKey, 0, 40) &&
+             (!('coverUri' in data) || isValidString(data.coverUri, 0, 500)) &&
+             isValidString(data.parentPageId, 0, 128) &&
+             data.fontStyle in ['SANS', 'SERIF', 'MONO'] &&
+             data.fullWidth is bool &&
+             data.smallText is bool &&
+             data.favorite is bool &&
+             data.trashed is bool &&
+             isValidStringList(data.tags, 10) &&
+             isValidString(data.snippet, 0, 240) &&
+             data.position is int && data.position >= 0 && data.position <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPageBlock(data, userId, pageId) {
+      return data.userId == userId &&
+             data.pageId == pageId &&
+             data.blockType in [
+               'PARAGRAPH', 'HEADING_1', 'HEADING_2', 'HEADING_3',
+               'TODO', 'BULLET', 'NUMBERED', 'TOGGLE', 'QUOTE',
+               'CALLOUT', 'CODE', 'DIVIDER', 'SUBPAGE'
+             ] &&
+             isValidString(data.content, 0, 10000) &&
+             isValidString(data.secondaryContent, 0, 4000) &&
+             data.checked is bool &&
+             data.expanded is bool &&
+             isValidString(data.colorTag, 0, 32) &&
+             isValidString(data.linkedPageId, 0, 128) &&
+             data.position is int && data.position >= 0 && data.position <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFolioDatabase(data, userId) {
+      return data.userId == userId &&
+             isValidString(data.title, 1, 120) &&
+             isValidString(data.icon, 0, 16) &&
+             isValidString(data.description, 0, 500) &&
+             data.defaultView in ['TABLE', 'BOARD', 'LIST'] &&
+             data.favorite is bool &&
+             data.trashed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDatabaseRecord(data, userId, dbId) {
+      return data.userId == userId &&
+             data.databaseId == dbId &&
+             isValidString(data.title, 1, 200) &&
+             isValidString(data.notes, 0, 4000) &&
+             data.status in ['TO_DO', 'IN_PROGRESS', 'REVIEW', 'DONE'] &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             isValidString(data.dueDate, 0, 32) &&
+             isValidStringList(data.tags, 8) &&
+             data.position is int && data.position >= 0 && data.position <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Workspace metadata & preferences
+    match /users/{userId}/meta/{metaId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(metaId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(metaId) &&
+                       incoming().keys().hasAll(['userId', 'seeded', 'themeMode', 'workspaceName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'seeded', 'themeMode', 'workspaceName', 'createdAt', 'updatedAt']) &&
+                       isValidWorkspaceMeta(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(metaId) &&
+                       isValidWorkspaceMeta(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'themeMode', 'workspaceName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(metaId);
+    }
+
+    // 2. Pages & nested sub-pages
+    match /users/{userId}/pages/{pageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(pageId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(pageId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'icon', 'coverKey', 'parentPageId',
+                         'fontStyle', 'fullWidth', 'smallText', 'favorite', 'trashed',
+                         'tags', 'snippet', 'position', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'icon', 'coverKey', 'coverUri', 'parentPageId',
+                         'fontStyle', 'fullWidth', 'smallText', 'favorite', 'trashed',
+                         'tags', 'snippet', 'position', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFolioPage(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(pageId) &&
+                       isValidFolioPage(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'icon', 'coverKey', 'coverUri', 'parentPageId',
+                         'fontStyle', 'fullWidth', 'smallText', 'favorite', 'trashed',
+                         'tags', 'snippet', 'position', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(pageId);
+
+      // 3. Page content blocks
+      match /blocks/{blockId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(pageId) && isValidId(blockId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(pageId) &&
+                         isValidId(blockId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'pageId', 'blockType', 'content', 'secondaryContent',
+                           'checked', 'expanded', 'colorTag', 'linkedPageId', 'position',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'pageId', 'blockType', 'content', 'secondaryContent',
+                           'checked', 'expanded', 'colorTag', 'linkedPageId', 'position',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPageBlock(incoming(), userId, pageId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(pageId) &&
+                         isValidId(blockId) &&
+                         isValidPageBlock(incoming(), userId, pageId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().pageId == existing().pageId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'blockType', 'content', 'secondaryContent', 'checked',
+                           'expanded', 'colorTag', 'linkedPageId', 'position', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(pageId) && isValidId(blockId);
+      }
+    }
+
+    // 4. Structured databases (Table / Board / List)
+    match /users/{userId}/databases/{dbId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(dbId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(dbId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'icon', 'description', 'defaultView',
+                         'favorite', 'trashed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'icon', 'description', 'defaultView',
+                         'favorite', 'trashed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFolioDatabase(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(dbId) &&
+                       isValidFolioDatabase(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'icon', 'description', 'defaultView',
+                         'favorite', 'trashed', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(dbId);
+
+      // 5. Database records
+      match /records/{recordId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(dbId) && isValidId(recordId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(dbId) &&
+                         isValidId(recordId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'databaseId', 'title', 'notes', 'status',
+                           'priority', 'dueDate', 'tags', 'position', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'databaseId', 'title', 'notes', 'status',
+                           'priority', 'dueDate', 'tags', 'position', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDatabaseRecord(incoming(), userId, dbId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(dbId) &&
+                         isValidId(recordId) &&
+                         isValidDatabaseRecord(incoming(), userId, dbId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().databaseId == existing().databaseId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'notes', 'status', 'priority',
+                           'dueDate', 'tags', 'position', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(dbId) && isValidId(recordId);
+      }
+    }
+  }
+}

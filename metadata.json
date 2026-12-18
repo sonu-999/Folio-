@@ -1,0 +1,6 @@
+{
+  "name": "Folio",
+  "description": "Free, open-source block-based workspace for nested pages, rich notes, Kanban boards, databases, templates, and markdown export with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
