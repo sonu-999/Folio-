@@ -34,17 +34,13 @@ jobs:
             echo "::error::sdkmanager not found under $SDK_ROOT"
             exit 1
           fi
-          echo "Using sdkmanager: $SDKMANAGER"
-
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;37.0.0" "platforms;android-37.0" || \
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;37.0.0" "platforms;android-37"
 
           if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
             ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
-            echo "Linked android-37 -> android-37.0"
           fi
-          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -64,7 +60,7 @@ jobs:
             printf '%s' "$DEBUG_KEYSTORE_SECRET" | base64 -d > debug.keystore
             echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           else
-            echo "::warning::debug.keystore.base64 not found — generating a temporary CI debug keystore (Google Sign-In requires the original registered keystore)."
+            echo "::warning::debug.keystore.base64 not found — generating a temporary CI debug keystore."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -78,11 +74,24 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          GRADLE_CMD="gradle"
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
-          else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            GRADLE_CMD="./gradlew"
+          fi
+          set +e
+          "$GRADLE_CMD" :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            2>&1 | tee /tmp/gradle-build.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "===== FAILURE SUMMARY ====="
+            grep -nE -A 8 -B 1 "FAILURE:|What went wrong:|e: |error:|Execution failed" /tmp/gradle-build.log | tail -n 60 || true
+            exit "$STATUS"
           fi
 
       - name: Upload Debug APK
