@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.isFirebaseInitialized
 import com.example.auth.signOut
 import com.example.data.FolioRepository
 import com.example.data.ThemeMode
@@ -105,9 +106,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
+    var currentUser by remember {
+        mutableStateOf<FirebaseUser?>(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) {
+            return@DisposableEffect onDispose {}
+        }
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
@@ -122,7 +130,7 @@ private fun AppRoot() {
         FolioTheme(themeMode = ThemeMode.SYSTEM) {
             AuthScreen(
                 onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
+                    currentUser = if (firebaseReady) Firebase.auth.currentUser else null
                 }
             )
         }
